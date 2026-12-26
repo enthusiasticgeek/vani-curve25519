@@ -1,0 +1,30 @@
+// Ed25519 slice API: matches the array API, verifies, and signs
+// messages past the old 512-byte cap.
+//   vanic run test/host_slice_test.vani
+//   vanic run test/host_slice_test.vani --backend=c
+use "../src/core.vani";
+
+fn main() -> i64 {
+  let sk: [u8; 32] = [0 as u8; 32];
+  let i: i64 = 0;
+  while i < 32 { sk[i] = (i * 3 + 7) as u8; i = i + 1; }
+  let pk: [u8; 32] = ed25519_secret_to_public(ref sk);
+  let m: [u8; 512] = [0 as u8; 512];
+  i = 0;
+  while i < 512 { m[i] = (i & 255) as u8; i = i + 1; }
+  let s_old: [u8; 64] = ed25519_sign(ref sk, ref m, 100);
+  let s_new: [u8; 64] = ed25519_sign_slice(ref sk, slice(ref m, 0, 100));
+  i = 0;
+  while i < 64 { if s_old[i] != s_new[i] { print "FAIL sig mismatch"; return 1; } i = i + 1; }
+  if ed25519_verify_slice(ref pk, slice(ref m, 0, 100), ref s_new) != 1 { print "FAIL verify"; return 1; }
+  if ed25519_verify_slice(ref pk, slice(ref m, 0, 99), ref s_new) != 0 { print "FAIL wrong msg accepted"; return 1; }
+  let big: [u8; 3000] = [0 as u8; 3000];
+  i = 0;
+  while i < 3000 { big[i] = ((i * 11) & 255) as u8; i = i + 1; }
+  let sb: [u8; 64] = ed25519_sign_slice(ref sk, ref big);
+  if ed25519_verify_slice(ref pk, ref big, ref sb) != 1 { print "FAIL big verify"; return 1; }
+  big[2999] = big[2999] ^ (1 as u8);
+  if ed25519_verify_slice(ref pk, ref big, ref sb) != 0 { print "FAIL big tamper"; return 1; }
+  print "ed25519 slice api: all ok";
+  return 0;
+}
